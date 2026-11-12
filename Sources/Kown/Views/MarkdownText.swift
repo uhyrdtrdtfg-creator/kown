@@ -54,19 +54,24 @@ private struct CitationMemoKey: Hashable {
 struct MarkdownText: View {
     let text: String
     var streaming: Bool = false
+    /// Selection creates an AnyTextLayoutCollection that is expensive inside
+    /// nested ScrollViewReader/LazyVStack layouts. Keep it opt-in for callers
+    /// that are not already offering copy/export controls.
+    var selectable: Bool = true
 
     var body: some View {
+        let allowSelection = selectable && !MD.isLonger(text, than: MD.maxSelectableChars)
         if streaming {
             // 只有正在生成的卡片才进流式分支(它独占一个节流定时器)。
             StreamingMarkdownText(text: text)
         } else if MD.isLonger(text, than: MD.maxFinishedChars) {
-            MarkdownRawTextView(source: text, selectable: true)
+            MarkdownRawTextView(source: text, selectable: allowSelection)
                 .equatable()  // 防失控:超长走 raw,避开 anchor/布局重路径
         } else {
             // 完成态允许系统文本选择:纯文本路径可跨段拖选,块级 Markdown 路径也能选中
             // 代码/表格/标题里的片段;流式分支仍关闭,避免每个 chunk 触发选择层重布局。
             // stylizeMath 走记忆版:静态历史卡的 body 被反复求值时不再重跑数学正则。
-            MarkdownRenderView(source: MD.stylizeMathCached(text), selectable: true)
+            MarkdownRenderView(source: MD.stylizeMathCached(text), selectable: allowSelection)
                 .equatable()
         }
     }
@@ -138,6 +143,9 @@ private struct MarkdownRawTextView: View, Equatable {
 enum MD {
     /// 流式期间渲染 markdown 的字符上限 —— 超过退回 raw,避免重 parse 卡顿。
     static let maxLiveChars = 6000
+    /// 文本选择会创建额外布局集合。长回答已有复制/导出按钮,禁用选择能避开
+    /// `AnyTextLayoutCollection` 与滚动锚点互相触发的重排循环。
+    static let maxSelectableChars = 12_000
     /// 防失控:超长回答即使已完成也只渲 raw,绝不进 anchor/布局重路径(历史上撑出无限布局循环 + 14GB)。
     static let maxFinishedChars = 40000
 

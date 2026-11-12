@@ -50,9 +50,10 @@ final class ResponseState: Identifiable {
     /// UserDefaults 里存的刷新间隔(毫秒)。Settings → 性能 可调。
     /// 默认 100ms ≈ 10Hz;比逐 chunk 刷新轻很多,视觉上仍保持流式感。
     /// 低性能机器可以调到 200 / 500ms 以进一步降负载。
+    /// 30ms 在多列流式 + Markdown 布局下会放大主线程压力,旧偏好值会自动回落到默认值。
     static let flushIntervalKey = "kown.stream.flushIntervalMs.v1"
     static let defaultFlushIntervalMs: Int = 100
-    static let allowedFlushIntervalsMs: [Int] = [30, 50, 100, 200, 500]
+    static let allowedFlushIntervalsMs: [Int] = [50, 100, 200, 500]
 
     /// 当前生效的刷新间隔(纳秒),每次 scheduleFlush 时实时从 UserDefaults 取,
     /// 用户改 Settings 后下一次 chunk 就立刻应用,不用重启。

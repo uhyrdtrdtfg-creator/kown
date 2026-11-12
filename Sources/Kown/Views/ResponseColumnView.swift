@@ -297,35 +297,46 @@ struct ResponseColumnView: View {
 
     // MARK: - Body
 
+    @ViewBuilder
     private var textBody: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    toolEventsBlock
-                    if !state.reasoning.isEmpty {
-                        ReasoningDisclosure(reasoning: state.reasoning, streaming: isStreamingPhase, tint: accentColor)
-                    }
-                    bodyContent
+        if isStreamingPhase {
+            ScrollViewReader { proxy in
+                responseScrollContent
+                    .onChange(of: state.text) { _, _ in scheduleScrollToBottom(proxy) }
+                    .onChange(of: state.events.count) { _, _ in scheduleScrollToBottom(proxy) }
+            }
+        } else {
+            responseScrollContent
+        }
+    }
+
+    private var responseScrollContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                toolEventsBlock
+                if !state.reasoning.isEmpty {
+                    ReasoningDisclosure(reasoning: state.reasoning, streaming: isStreamingPhase, tint: accentColor)
+                }
+                bodyContent
+                if isStreamingPhase {
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(isCompact ? 14 : 18)
             }
-            .background(
-                ZStack {
-                    Color.platformTextBackground.opacity(0.26)
-                    LinearGradient(
-                        colors: [accentColor.opacity(0.035), Color.clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-            )
-            // minHeight 只为空态/短内容撑住列卡高度;内容够长时必然超过最小值,
-            // 传 nil 跳过约束,避免无谓的多列同步内容测高(见 minHeightSkipThreshold)。
-            .frame(minHeight: bodyMinHeight)
-            .onChange(of: state.text) { _, _ in scheduleScrollToBottom(proxy) }
-            .onChange(of: state.events.count) { _, _ in scheduleScrollToBottom(proxy) }
+            .padding(isCompact ? 14 : 18)
         }
+        .background(
+            ZStack {
+                Color.platformTextBackground.opacity(0.26)
+                LinearGradient(
+                    colors: [accentColor.opacity(0.035), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        )
+        // minHeight 只为空态/短内容撑住列卡高度;内容够长时必然超过最小值,
+        // 传 nil 跳过约束,避免无谓的多列同步内容测高(见 minHeightSkipThreshold)。
+        .frame(minHeight: bodyMinHeight)
     }
 
     /// textBody 的最小高度:仅空态/短内容需要(空态、连接中、失败、短回答时列卡
@@ -446,8 +457,9 @@ struct ResponseColumnView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                // streaming 期间走纯 Text,不让 cmark 在每个 chunk 上 O(N) 重解析
-                MarkdownText(text: state.text, streaming: isStreamingPhase)
+                // 回答列已有复制/导出入口;这里关闭 textSelection,避开 TextLayout
+                // 选择层与 ScrollViewReader 锚点互相触发布局。
+                MarkdownText(text: state.text, streaming: isStreamingPhase, selectable: false)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 折叠态:限制行数 + 底部渐隐,提示「下面还有内容」。
                     .lineLimit(isCollapsed ? collapsedLineLimit : nil)
